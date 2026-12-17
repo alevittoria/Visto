@@ -115,7 +115,6 @@ def test_wire_has_original_goal_images_strict_schema_and_no_remote_state(context
         lambda r: r.update(status="incomplete"),
         lambda r: r.update(output=[]),
         lambda r: r["output"][0].update(content=[{"type": "refusal", "refusal": "private"}]),
-        lambda r: r["output"][0]["content"][0].update(text="not JSON"),
         lambda r: r.update(usage={"input_tokens": True}),
     ],
 )
@@ -132,6 +131,39 @@ def test_errors_are_explicit_sanitized_and_never_retry(context, change):
         asyncio.run(OpenAIAgent("secret", transport=wire).decide(context, 1000))
     assert len(calls) == 1
     assert "private" not in str(error.value) and "secret" not in str(error.value)
+
+
+def test_format_error_gets_bounded_repair_turns(context):
+    # A malformed reply is a pure format error: no mutation ran, so the model gets
+    # correction turns instead of ending the run. The repair counts as inferences.
+    bad = response()
+    bad["output"][0]["content"][0]["text"] = "not JSON"
+    calls = []
+
+    def wire(key, body, timeout):
+        calls.append(json.loads(body))
+        return bad if len(calls) < 3 else response()
+
+    reply = asyncio.run(OpenAIAgent("secret", transport=wire).decide(context, 1000))
+    assert isinstance(reply.decision.next, Conclude)
+    assert reply.requests_made == 3
+    # The correction turn carries the rejected reply and the fix instruction.
+    assert calls[1]["input"][-2]["role"] == "assistant"
+    assert "not a valid decision" in calls[1]["input"][-1]["content"][0]["text"]
+
+
+def test_repair_attempts_stay_bounded(context):
+    bad = response()
+    bad["output"][0]["content"][0]["text"] = "not JSON"
+    calls = []
+
+    def wire(*args):
+        calls.append(args)
+        return bad
+
+    with pytest.raises(PortError, match="malformed"):
+        asyncio.run(OpenAIAgent("secret", transport=wire).decide(context, 1000))
+    assert len(calls) == 3
 
 
 @pytest.mark.parametrize(

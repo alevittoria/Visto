@@ -42,6 +42,10 @@ INSTRUCTION_CORES = {
 PLATFORM_NOTES_MARKER = "\n<!-- platform notes -->\n"
 PLATFORM_NAMES = {Platform.ANDROID: "Android", Platform.IOS: "iOS"}
 INSTRUCTION_VERSION = INSTRUCTION_VERSIONS[Platform.ANDROID]
+# Bounded correction turns for pure output-format errors. A rejected decision never
+# dispatched a device mutation, so re-asking is safe; the no-blind-retry rule governs
+# mutations on the tested object, not parsing the model's own reply.
+MAX_FORMAT_REPAIRS = 2
 
 
 def history_data(value):
@@ -234,32 +238,86 @@ class VisionAgent:
             )
             screenshots.append(Screenshot(description, media_type, data))
         request = self.build_request(metadata_text, screenshots)
-        payload = json.dumps(request, ensure_ascii=False).encode("utf-8")
-        if len(payload) > MAX_REQUEST_BYTES:
-            raise PortError("provider: context_limit")
-        try:
-            async with asyncio.timeout(timeout_ms / 1000):
-                if self._transport is None:
-                    response = await request_response(
-                        self._key, payload, timeout_ms, provider=self.provider
+        repairs = 0
+        while True:
+            payload = json.dumps(request, ensure_ascii=False).encode("utf-8")
+            if len(payload) > MAX_REQUEST_BYTES:
+                raise PortError("provider: context_limit")
+            try:
+                async with asyncio.timeout(timeout_ms / 1000):
+                    if self._transport is None:
+                        response = await request_response(
+                            self._key, payload, timeout_ms, provider=self.provider
+                        )
+                    else:
+                        # Explicit synchronous fakes only. Production owns a killable
+                        # subprocess, never an uninterruptible default-executor job.
+                        response = self._transport(self._key, payload, timeout_ms)
+                if type(response) is not dict:
+                    raise PortError("provider: incomplete_or_failed_response")
+                text, usage = self.read_reply(response)
+                if len(text) > MAX_RESPONSE_BYTES:
+                    raise PortError("provider: missing_or_multiple_decisions")
+                try:
+                    decision = decode_decision(
+                        json.loads(text), context, usage, current.to_source
                     )
-                else:
-                    # Explicit synchronous fakes only. Production owns a killable
-                    # subprocess, never an uninterruptible default-executor job.
-                    response = self._transport(self._key, payload, timeout_ms)
-            if type(response) is not dict:
-                raise PortError("provider: incomplete_or_failed_response")
-            text, usage = self.read_reply(response)
-            if len(text) > MAX_RESPONSE_BYTES:
-                raise PortError("provider: missing_or_multiple_decisions")
-            decision = decode_decision(json.loads(text), context, usage, current.to_source)
-            return AgentReply(decision)
-        except PortError:
-            raise
-        except TimeoutError:
-            raise PortError("provider: timeout") from None
-        except Exception:
-            raise PortError("provider: malformed_response") from None
+                except ValueError as error:
+                    # Pure format error: nothing was executed, so one bounded
+                    # correction turn is safe when the wire format allows it.
+                    if (
+                        repairs >= MAX_FORMAT_REPAIRS
+                        or not self._append_correction(request, text, error)
+                    ):
+                        raise PortError("provider: malformed_response") from None
+                    repairs += 1
+                    continue
+                return AgentReply(decision, requests_made=repairs + 1)
+            except PortError:
+                raise
+            except TimeoutError:
+                raise PortError("provider: timeout") from None
+            except Exception:
+                raise PortError("provider: malformed_response") from None
+
+    def _append_correction(self, request: dict, previous_text: str, error: Exception) -> bool:
+        """Append one correction turn to a wire request that supports multi-turn input.
+
+        Returns False when the wire format has no turn structure (then the malformed
+        reply stays terminal). The correction never repeats a device mutation.
+        """
+        detail = f"{type(error).__name__}: {error}"[:300]
+        correction = (
+            "Your previous reply was not a valid decision and was discarded; no "
+            f"action was executed. Problem: {detail}. Respond again with exactly one "
+            "JSON object matching the supplied decision schema."
+        )
+        messages = request.get("messages")
+        if isinstance(messages, list):
+            messages.append({"role": "assistant", "content": previous_text[:2000]})
+            messages.append({"role": "user", "content": correction})
+            return True
+        entries = request.get("input")
+        if (
+            isinstance(entries, list)
+            and entries
+            and isinstance(entries[0], dict)
+            and "role" in entries[0]
+        ):
+            entries.append(
+                {
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": previous_text[:2000]}],
+                }
+            )
+            entries.append(
+                {
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": correction}],
+                }
+            )
+            return True
+        return False
 
 
 def single_text(texts: list[str]) -> str:
