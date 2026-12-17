@@ -1,7 +1,19 @@
 # PROGRESSI — ottimizzazione per modelli LLM piccoli
 
 Piano di riferimento: `zdocs_analisi/analisi_workflow_attuale.md` (P1–P8).
-Ramо: `llm-offline`. Un commit per intervento; test backend eseguiti a ogni commit.
+Ramо: `llm-offline`. Un commit per intervento; suite backend (755 test) verde a ogni commit.
+
+Stato: implementati P1, P2, P3, P4 (ridotta), P5 (ridotta), P7. Rimandati con motivazione:
+P5.1 (schema appiattito), P6 (settle adattivo/riuso frame), P8 (profilo small model) —
+tutti e tre chiedono taratura su modelli reali prima di essere introdotti.
+
+Commit (in ordine): 
+1. `2576e9e` — P1 turno di riparazione
+2. `4262e09` — P2 etichette O1/A1 + P7 wording coordinate
+3. `e3066d5` — P3 metadata compatto
+4. `dbe59fc` — P5 ridotta json_object offline
+5. `854cb6b` — P4 ridotta sezione attachments condizionale
+6. corrente — chiusura e stato finale
 
 ## Fatto
 
