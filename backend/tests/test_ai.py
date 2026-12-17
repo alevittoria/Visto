@@ -192,6 +192,27 @@ def test_invalid_commands_and_unpresented_evidence_rejected(context, next_value)
         )
 
 
+def test_metadata_is_compact_and_carries_no_internal_noise(context):
+    # Small models need one plan and a projected log, not dataclass dumps.
+    calls = []
+
+    def wire(key, body, timeout):
+        calls.append(json.loads(body))
+        return response()
+
+    asyncio.run(
+        OpenAIAgent("secret", transport=wire).decide(
+            replace(context, working_plan="Inspect the screen"), 1000
+        )
+    )
+    text = calls[0]["input"][0]["content"][0]["text"]
+    assert text.count("Inspect the screen") == 1  # the working plan appears once
+    assert "identity" not in text and "run_id" not in text and "usage" not in text
+    meta = json.loads(text)
+    assert meta["limits"]["max_actions"] == 4
+    assert meta["steps"] == [] and meta["previous_action"] is None
+
+
 def test_short_labels_resolve_to_real_identifiers(context):
     # The model cites O1/A1 labels; decoding maps them back before strict validation.
     value = payload()

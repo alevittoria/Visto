@@ -7,6 +7,7 @@ No SDK retries, hidden fallback or remote state.
 
 import asyncio
 import json
+import re
 from dataclasses import asdict, dataclass, fields, is_dataclass
 from importlib.resources import files
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from visto.adapters.devices import Platform
 from visto.application.context import AgentContext, AgentReply
 from visto.application.ports import PortError
-from visto.domain.models import ModelUsage
+from visto.domain.models import Act, ModelUsage, ObserveAfter
 
 from .imaging import (
     OPENAI_LIMITS,
@@ -62,13 +63,29 @@ def history_data(value):
     return value
 
 
-def _labelize(value, labels: dict):
-    """Replace known identifiers with the short labels the model is asked to cite."""
-    if isinstance(value, dict):
-        return {k: _labelize(v, labels) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_labelize(v, labels) for v in value]
-    return labels.get(value, value) if isinstance(value, str) else value
+def _summarize_command(command) -> str:
+    """One compact line per command: its kind plus integer arguments only.
+
+    Typed text and other strings stay out of the history log: they are content,
+    not navigation state, and the log exists to keep turns small.
+    """
+    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", type(command).__name__).lower()
+    args = " ".join(
+        str(getattr(command, f.name))
+        for f in fields(command)
+        if isinstance(getattr(command, f.name), int)
+    )
+    return f"{snake} {args}".strip()
+
+
+def _summarize_choice(choice) -> str:
+    if isinstance(choice.next, Act):
+        return _summarize_command(choice.next.command)
+    name = type(choice.next).__name__
+    snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+    if isinstance(choice.next, ObserveAfter):
+        return f"{snake} {choice.next.delay_ms}ms"
+    return snake
 
 
 def _prompt(name: str) -> str:
@@ -180,29 +197,60 @@ class VisionAgent:
         }
         if context.previous_action is not None:
             labels[context.previous_action.action_id] = "A1"
+        run = context.run
+        configuration = run.configuration
+        # One compact turn context: the plan appears once, history is a projected
+        # log of kinds and outcomes, and internal identifiers/usage never travel.
         metadata = {
             # Attachments are listed separately, without private storage references.
             "original_goal": {
-                k: v for k, v in asdict(context.run.goal).items() if k != "attachments"
+                k: v for k, v in asdict(run.goal).items() if k != "attachments"
             },
-            "configuration": asdict(context.run.configuration),
+            "limits": {
+                "max_actions": configuration.limits.max_actions,
+                "max_inferences": configuration.limits.max_inferences,
+                "max_command_timeout_ms": configuration.limits.max_command_timeout_ms,
+                "max_observation_delay_ms": configuration.limits.max_observation_delay_ms,
+                "capabilities": [str(kind) for kind in configuration.capabilities],
+            },
             "current_observation": labels[context.current_observation_id],
             "working_plan": context.working_plan,
-            "previous_action": _labelize(
-                history_data(presented_history(context.previous_action, scales, current)), labels
-            )
-            if context.previous_action
-            else None,
-            "previous_receipt": (
-                _labelize(asdict(context.previous_receipt), labels)
-                if context.previous_receipt
+            "previous_action": (
+                {
+                    "action_id": "A1",
+                    "command": _summarize_command(
+                        presented_history(context.previous_action, scales, current).command
+                    ),
+                    "image": labels.get(context.previous_action.observation_id),
+                }
+                if context.previous_action is not None
                 else None
             ),
-            "recent_decisions": [
-                _labelize(history_data(presented_history(d, scales, current)), labels)
-                for d in context.recent_decisions
+            "previous_receipt": (
+                {
+                    "action_id": "A1",
+                    "status": str(context.previous_receipt.status),
+                    "detail": context.previous_receipt.detail,
+                }
+                if context.previous_receipt is not None
+                else None
+            ),
+            "steps": [
+                {
+                    "step": index,
+                    "did": _summarize_choice(presented_history(decision, scales, current)),
+                    "effect": (
+                        str(decision.previous_effect.verdict)
+                        if decision.previous_effect is not None
+                        else None
+                    ),
+                }
+                for index, decision in enumerate(context.recent_decisions, start=1)
             ],
-            "attributed_user_answers": [asdict(a) for a in context.answers],
+            "user_answers": [
+                {"text": answer.text, "answered_by": answer.answered_by}
+                for answer in context.answers
+            ],
             "attachments": [
                 {
                     "attachment_id": page.attachment_id,
@@ -212,7 +260,7 @@ class VisionAgent:
                     "width": page.width,
                     "height": page.height,
                 }
-                for page in context.run.goal.attachments
+                for page in run.goal.attachments
             ],
         }
         metadata_text = json.dumps(metadata, default=str, ensure_ascii=False)

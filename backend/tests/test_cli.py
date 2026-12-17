@@ -175,7 +175,7 @@ def test_composed_run_action_wait_question_conclusion_and_durable_inspection(
     assert len([r for r in history if isinstance(r, TechnicalReceipt)]) == 1
     assert len([r for r in history if isinstance(r, AgentDecision)]) == 4
     assert calls[-1]["original_goal"]["text"] == "  original goal  "
-    assert calls[-1]["attributed_user_answers"][0]["text"] == "Synthetic account"
+    assert calls[-1]["user_answers"][0]["text"] == "Synthetic account"
     caps = [
         body["capabilities"]["alwaysMatch"]
         for method, path, body, _ in wire.calls
@@ -305,7 +305,7 @@ def test_observe_only_disables_mutation_capabilities(root, monkeypatch, step, co
     assert (
         main(arguments(root) + ["--observe-only"], factory=compose, output=lambda _: None) == code
     )
-    assert calls[0]["configuration"]["capabilities"] == []
+    assert calls[0]["limits"]["capabilities"] == []
     assert not any(path.endswith("/actions") for _, path, _, _ in wire.calls)
 
 

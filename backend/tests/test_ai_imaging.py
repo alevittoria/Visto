@@ -166,6 +166,5 @@ def test_returned_coordinates_are_mapped_back_to_source_pixels(context):
 def test_history_coordinates_are_presented_in_the_image_scale(context):
     _, content = decide(context, {"kind": "tap", "x": 0, "y": 0})
     history = json.loads(content[0]["text"])
-    assert history["previous_action"]["command"] == {"record_type": "Tap", "x": 582, "y": 1577}
-    command = history["recent_decisions"][0]["next"]["command"]
-    assert command == {"record_type": "Tap", "x": 582, "y": 1577}
+    assert history["previous_action"]["command"] == "tap 582 1577"
+    assert history["steps"][0]["did"] == "tap 582 1577"
