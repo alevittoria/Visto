@@ -6,6 +6,8 @@ Ramо: `llm-offline`. Un commit per intervento; suite backend (755 test) verde a
 Stato: implementati P1, P2, P3, P4 (ridotta), P5 (ridotta), P7. Rimandati con motivazione:
 P5.1 (schema appiattito), P6 (settle adattivo/riuso frame), P8 (profilo small model) —
 tutti e tre chiedono taratura su modelli reali prima di essere introdotti.
+Dettaglio dei rimandi, bozze di intervento e ordine di ripresa:
+`zdocs_analisi/interventi_rimandati.md`.
 
 Commit (in ordine): 
 1. `2576e9e` — P1 turno di riparazione
