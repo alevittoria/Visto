@@ -18,7 +18,7 @@ from visto.application.ports import PortError
 from visto.domain.models import ModelUsage
 
 from . import offline_config
-from .agent import Screenshot, VisionAgent, single_text, token_usage
+from .agent import Screenshot, VisionAgent, token_usage
 from .schema import SCHEMA
 
 
@@ -51,12 +51,14 @@ class OfflineAgent(VisionAgent):
         if not self._structured:
             # A json_object-only server gets no response schema; the same schema
             # as prompt text keeps the strict local decode reachable.
-            self._instructions += (
+            self._instructions_suffix = (
                 "\n\nRespond with exactly one JSON object, no prose, matching this "
                 "decision schema:\n" + json.dumps(SCHEMA, ensure_ascii=False)
             )
 
-    def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
+    def build_request(
+        self, metadata_text: str, screenshots: list[Screenshot], instructions: str
+    ) -> dict:
         content = [{"type": "text", "text": metadata_text}]
         for shot in screenshots:
             content.append({"type": "text", "text": shot.description})
@@ -72,7 +74,7 @@ class OfflineAgent(VisionAgent):
         return {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": self._instructions},
+                {"role": "system", "content": instructions},
                 {"role": "user", "content": content},
             ],
             "max_tokens": self.max_output_tokens,

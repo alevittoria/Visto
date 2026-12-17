@@ -469,8 +469,8 @@ def test_run_rejects_an_unknown_platform(root, monkeypatch):
 @pytest.mark.parametrize(
     "platform,device_class,adapter,instructions",
     [
-        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v5"),
-        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v3"),
+        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v6"),
+        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v4"),
     ],
 )
 def test_runtime_selects_the_adapter_and_versions_from_the_platform(

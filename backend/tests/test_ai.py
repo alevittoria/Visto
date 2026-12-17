@@ -278,14 +278,18 @@ def test_android_instructions_are_byte_identical_after_refactoring():
 
 def test_current_instructions_explain_attachments_and_findings():
     assert INSTRUCTION_VERSIONS == {
-        Platform.ANDROID: "android-agent-v5",
-        Platform.IOS: "ios-agent-v3",
+        Platform.ANDROID: "android-agent-v6",
+        Platform.IOS: "ios-agent-v4",
     }
     for platform in Platform:
         text = load_instructions(platform)
         assert "view_attachments" in text and "findings" in text
-        assert "never data values" in text
         assert "{{" not in text and "<!--" not in text
+        # The rare attachments rules ride only in turns that carry attachments.
+        assert "never data values" not in text
+        with_attachments = load_instructions(platform, attachments=True)
+        assert "never data values" in with_attachments
+        assert "{{" not in with_attachments
 
 
 def test_ios_instructions_name_the_platform_and_its_navigation_reality():

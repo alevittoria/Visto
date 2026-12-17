@@ -31,7 +31,9 @@ class AnthropicAgent(VisionAgent):
             return CLAUDE_STANDARD_LIMITS
         return CLAUDE_HIGH_LIMITS
 
-    def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
+    def build_request(
+        self, metadata_text: str, screenshots: list[Screenshot], instructions: str
+    ) -> dict:
         content = [{"type": "text", "text": metadata_text}]
         for shot in screenshots:
             content.extend(
@@ -50,7 +52,7 @@ class AnthropicAgent(VisionAgent):
         return {
             "model": self.model,
             "max_tokens": self.max_output_tokens,
-            "system": self._instructions,
+            "system": instructions,
             "messages": [{"role": "user", "content": content}],
             "output_config": {"format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
         }

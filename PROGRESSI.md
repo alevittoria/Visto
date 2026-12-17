@@ -14,7 +14,16 @@ Ramо: `llm-offline`. Un commit per intervento; test backend eseguiti a ogni com
   testo diceva "original width and height": mismatch silenzioso quando l'immagine
   viene ridimensionata).
 
-### 4. Degradazione json_object per provider offline (P5, versione ridotta) — commit corrente
+### 5. Sezioni condizionali nel prompt (P4, versione ridotta) — commit corrente
+- Nuovo core `agent-core-v4.md`: il paragrafo su allegati/confronto layout/findings
+  (~1,3 KB) vive in `agent-attachments.md` e viene iniettato **solo** nei turni con
+  attachment (nel goal o presentati); versioni `android-agent-v6`/`ios-agent-v4`.
+- Le istruzioni si compongono per turno (`render_instructions(..., attachments=...)`)
+  con cache dei file prompt; `build_request` riceve le istruzioni del turno.
+- Il core resta invariato nel resto: una riscrittura minima completa (~15 righe) è
+  rimandata per non toccare la semantica delle regole senza prove su modelli reali.
+
+### 4. Degradazione json_object per provider offline (P5, versione ridotta) — commit dbe59fc
 - `offline_config`: nuova opzione `structured_output` (default true). Con `false`,
   `OfflineAgent` invia `response_format: {"type": "json_object"}` e include lo schema
   di decisione come testo nel system prompt: i server locali che non servono
@@ -53,8 +62,13 @@ Ramо: `llm-offline`. Un commit per intervento; test backend eseguiti a ogni com
 
 ## Prossimi passi (dall'analisi)
 - P5.1: schema appiattito (valutare con prove su modello piccolo reale).
-- P4: scomposizione del core prompt in sezioni condizionali (attachments/answers).
-- P8/P6: profilo "small model", riuso osservazione se frame invariato, settle adattivo.
+- P8: profilo "small model" (schema/limiti immagine/max_output_tokens per classe di
+  modello): serve taratura su modelli reali, structure pronta (versioning prompt +
+  image_limits per provider + max_output_tokens per agente).
+- P6: riuso osservazione se frame invariato (hash sha256 disponibile), settle
+  adattivo per tipo di comando: impatto basso, policy da tarare.
+- Valutare una run etichettata end-to-end con un modello piccolo locale per
+  misurare il guadagno di P1–P4 (prerequisiti in docs/evaluation).
 
 ## Segnalazioni
 - `backend/config/llm_offline.json` è tracciato da git e contiene una API key: da

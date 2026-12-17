@@ -30,8 +30,8 @@ from .schema import decode_decision
 from .transport import MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, request_response
 
 INSTRUCTION_VERSIONS = {
-    Platform.ANDROID: "android-agent-v5",
-    Platform.IOS: "ios-agent-v3",
+    Platform.ANDROID: "android-agent-v6",
+    Platform.IOS: "ios-agent-v4",
 }
 # The shared core each version renders with; earlier versions keep their own text.
 INSTRUCTION_CORES = {
@@ -41,7 +41,12 @@ INSTRUCTION_CORES = {
     "ios-agent-v2": "agent-core-v2.md",
     "android-agent-v5": "agent-core-v3.md",
     "ios-agent-v3": "agent-core-v3.md",
+    "android-agent-v6": "agent-core-v4.md",
+    "ios-agent-v4": "agent-core-v4.md",
 }
+# The section injected only into turns whose goal or context carries attachments.
+ATTACHMENTS_SECTION = "{{ATTACHMENTS_SECTION}}"
+ATTACHMENTS_PROMPT = "agent-attachments.md"
 PLATFORM_NOTES_MARKER = "\n<!-- platform notes -->\n"
 PLATFORM_NAMES = {Platform.ANDROID: "Android", Platform.IOS: "iOS"}
 INSTRUCTION_VERSION = INSTRUCTION_VERSIONS[Platform.ANDROID]
@@ -88,28 +93,45 @@ def _summarize_choice(choice) -> str:
     return snake
 
 
+_PROMPT_CACHE: dict[str, str] = {}
+
+
 def _prompt(name: str) -> str:
+    if name in _PROMPT_CACHE:
+        return _PROMPT_CACHE[name]
     packaged = files("visto").joinpath(f"prompts/{name}")
     if packaged.is_file():
-        return packaged.read_text(encoding="utf-8")
-    # Source-tree execution; wheels contain the resource at the path above.
-    return (Path(__file__).resolve().parents[4] / "prompts" / name).read_text(encoding="utf-8")
+        text = packaged.read_text(encoding="utf-8")
+    else:
+        # Source-tree execution; wheels contain the resource at the path above.
+        text = (Path(__file__).resolve().parents[4] / "prompts" / name).read_text(
+            encoding="utf-8"
+        )
+    _PROMPT_CACHE[name] = text
+    return text
 
 
-def load_instructions(platform: Platform = Platform.ANDROID) -> str:
+def load_instructions(platform: Platform = Platform.ANDROID, *, attachments: bool = False) -> str:
     """The current instructions for one platform; unknown platforms fail loudly."""
-    return render_instructions(INSTRUCTION_VERSIONS[platform], platform)
+    return render_instructions(INSTRUCTION_VERSIONS[platform], platform, attachments=attachments)
 
 
-def render_instructions(version: str, platform: Platform) -> str:
-    """Render one version's core with its platform notes."""
+def render_instructions(version: str, platform: Platform, *, attachments: bool = False) -> str:
+    """Render one version's core with its platform notes.
+
+    The attachments section is injected only when the turn actually carries
+    attachments: rare rules must not dilute attention in ordinary runs.
+    """
     # A platform file holds the type_text semantics, the marker line, then the notes.
     type_text, marker, notes = _prompt(f"{version}.md").partition(PLATFORM_NOTES_MARKER)
     if not marker:
         raise ValueError(f"{version}.md is missing the platform notes marker")
+    core = _prompt(INSTRUCTION_CORES[version])
+    if ATTACHMENTS_SECTION in core:
+        section = _prompt(ATTACHMENTS_PROMPT) if attachments else ""
+        core = core.replace(ATTACHMENTS_SECTION, section)
     return (
-        _prompt(INSTRUCTION_CORES[version])
-        .replace("{{PLATFORM}}", PLATFORM_NAMES[platform])
+        core.replace("{{PLATFORM}}", PLATFORM_NAMES[platform])
         .replace("{{TYPE_TEXT_SEMANTICS}}", type_text)
         .replace("{{PLATFORM_NOTES}}", notes)
     )
@@ -131,6 +153,8 @@ class VisionAgent:
     # Used when no model is passed; None means the catalog default.
     default_model: str | None = None
     default_max_output_tokens = 4096
+    # Appended to every rendered turn's instructions (provider-specific wire needs).
+    _instructions_suffix = ""
 
     def __init__(
         self,
@@ -154,7 +178,6 @@ class VisionAgent:
         self._transport = transport
         self.max_output_tokens = max_output_tokens
         self.platform = platform
-        self._instructions = load_instructions(platform)
 
     @property
     def schema_name(self) -> str:
@@ -164,7 +187,9 @@ class VisionAgent:
         """Sizes the model sees unchanged, so its pixels equal the stated ones."""
         return OPENAI_LIMITS
 
-    def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
+    def build_request(
+        self, metadata_text: str, screenshots: list[Screenshot], instructions: str
+    ) -> dict:
         raise NotImplementedError
 
     def read_reply(self, response: dict) -> tuple[str, ModelUsage]:
@@ -307,7 +332,16 @@ class VisionAgent:
                 }
             )
             screenshots.append(Screenshot(description, media_type, data))
-        request = self.build_request(metadata_text, screenshots)
+        request = self.build_request(
+            metadata_text,
+            screenshots,
+            render_instructions(
+                INSTRUCTION_VERSIONS[self.platform],
+                self.platform,
+                attachments=bool(context.run.goal.attachments or context.attachments),
+            )
+            + self._instructions_suffix,
+        )
         repairs = 0
         while True:
             payload = json.dumps(request, ensure_ascii=False).encode("utf-8")
