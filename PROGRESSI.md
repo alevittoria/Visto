@@ -23,6 +23,8 @@ facilmente tramite un file JSON. Analisi di riferimento: `set_llm_offline.md`.
       del worker. Suite completa: 747 passed (2 fallimenti in `test_commands_doctor`
       esistenti anche su albero pulito).
 - [x] References documentali (`docs/references.md`, sezione "Offline provider").
+- [x] Istruzioni sintetiche `avvio_veloce.md` (avvio progetto + configurazione nuovo
+      modello offline via JSON).
 
 ## Prossimi passi
 
