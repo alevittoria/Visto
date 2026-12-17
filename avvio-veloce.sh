@@ -22,8 +22,13 @@ kill_tree() {
 
 cleanup() {
   trap - EXIT INT TERM
-  echo
-  echo "Chiusura di backend e frontend in corso..."
+  # Only announce a shutdown when a process was actually started.
+  local started=0
+  if [ -n "$BACKEND_PID" ] || [ -n "$FRONTEND_PID" ]; then
+    started=1
+    echo
+    echo "Chiusura di backend e frontend in corso..."
+  fi
   # visto start reagisce a SIGINT come Ctrl+C e arresta anche Appium.
   alive "$BACKEND_PID" && kill -INT "$BACKEND_PID" 2>/dev/null
   kill_tree "$FRONTEND_PID"
@@ -37,9 +42,41 @@ cleanup() {
     i=$((i + 1))
   done
   kill_tree "$BACKEND_PID"
-  echo "Tutti i processi sono terminati."
+  if [ "$started" -eq 1 ]; then
+    echo "Tutti i processi sono terminati."
+  fi
 }
 trap cleanup EXIT INT TERM
+
+# Exit 0 when the Visto toolchain still needs installing/updating, 1 when ready.
+# Reuses the backend's own stdlib-only toolchain code through the system python3,
+# so no virtualenv is required; falls back to a directory check if python3 fails.
+toolchain_needs_setup() {
+  local tc_home="$ROOT/.work/home" tc rc
+  PYTHONPATH="$ROOT/backend/src" python3 - "$tc_home" 2>/dev/null <<'PY'
+import sys
+from pathlib import Path
+from visto.home import VistoHome
+from visto.toolchain import Toolchain, host_key
+from visto.commands.setup import pending_names
+from visto.toolchain.license import license_accepted
+
+tc = Toolchain(VistoHome(Path(sys.argv[1])))
+ready = not pending_names(tc, host_key()) and license_accepted(tc.state())
+sys.exit(0 if ready else 10)
+PY
+  rc=$?
+  case "$rc" in
+    0) return 1 ;;  # ready
+    10) return 0 ;;  # needs setup
+  esac
+  # Fallback: python3 unavailable or failed; use a simple directory check.
+  tc="$tc_home/toolchain"
+  if [ -f "$tc/state.json" ] && [ -d "$tc/node" ] && [ -d "$tc/jdk" ] && [ -d "$tc/android-sdk" ] && [ -d "$tc/appium" ]; then
+    return 1
+  fi
+  return 0
+}
 
 if ! command -v uv >/dev/null 2>&1; then
   echo "ERRORE: 'uv' non trovato. Guida: https://docs.astral.sh/uv/getting-started/installation/" >&2
@@ -54,22 +91,51 @@ if [ "$NODE_MAJOR" -lt 24 ]; then
   echo "ATTENZIONE: il frontend richiede Node 24.x (attuale: $(node -v 2>/dev/null)); passare a Node 24 (es. 'nvm install 24.19')." >&2
 fi
 
-if [ ! -d backend/.venv ]; then
-  echo "Prima installazione: dipendenze backend (uv sync)..."
-  uv sync --project backend --locked --all-groups || exit 1
-fi
-if [ ! -d frontend/node_modules ]; then
-  echo "Prima installazione: dipendenze frontend (pnpm install)..."
-  (cd frontend && pnpm install --frozen-lockfile) || exit 1
+# --- Dependencies and toolchain: ask for permission before installing --------
+NEED_BACKEND=0
+NEED_FRONTEND=0
+NEED_TOOLCHAIN=0
+[ -d backend/.venv ] || NEED_BACKEND=1
+[ -d frontend/node_modules ] || NEED_FRONTEND=1
+if toolchain_needs_setup; then
+  NEED_TOOLCHAIN=1
 fi
 
-# Il toolchain (Node, JDK, Android SDK, Appium) si prepara in primo piano: alla
-# prima esecuzione la licenza Android SDK va accettata interattivamente, cosa
-# impossibile per un processo avviato in background.
-echo "Preparazione toolchain Visto (alla prima esecuzione viene mostrata la licenza Android SDK)..."
-if ! uv run --project backend visto setup --home .work/home; then
-  echo "ERRORE: toolchain non installato (licenza Android SDK non accettata oppure errore di installazione)." >&2
-  exit 1
+if [ "$NEED_BACKEND" -eq 1 ] || [ "$NEED_FRONTEND" -eq 1 ] || [ "$NEED_TOOLCHAIN" -eq 1 ]; then
+  echo "The following components are not installed yet:"
+  [ "$NEED_BACKEND" -eq 1 ] && echo "  - Backend Python dependencies (uv sync)"
+  [ "$NEED_FRONTEND" -eq 1 ] && echo "  - Frontend JavaScript dependencies (pnpm install)"
+  [ "$NEED_TOOLCHAIN" -eq 1 ] && echo "  - Visto toolchain (Node, JDK, Android SDK, Appium)"
+  echo
+  printf 'Install now? [y/N] '
+  answer=""
+  read -r answer || answer=""
+  answer="$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  case "$answer" in
+    y | yes) ;;
+    *)
+      echo "Installation declined: nothing was installed and Visto was not started."
+      exit 0
+      ;;
+  esac
+fi
+
+if [ "$NEED_BACKEND" -eq 1 ]; then
+  echo "Installing backend Python dependencies (uv sync)..."
+  uv sync --project backend --locked --all-groups || exit 1
+fi
+if [ "$NEED_FRONTEND" -eq 1 ]; then
+  echo "Installing frontend JavaScript dependencies (pnpm install)..."
+  (cd frontend && pnpm install --frozen-lockfile) || exit 1
+fi
+if [ "$NEED_TOOLCHAIN" -eq 1 ]; then
+  # Runs in the foreground: on the first run the Android SDK license must be
+  # accepted interactively, which is impossible for a background process.
+  echo "Setting up the Visto toolchain (the Android SDK license is shown on the first run)..."
+  if ! uv run --project backend visto setup --home .work/home; then
+    echo "ERROR: toolchain setup failed (Android SDK license not accepted or installation error)." >&2
+    exit 1
+  fi
 fi
 
 echo "Avvio backend (API + Appium) su http://127.0.0.1:8000 ..."

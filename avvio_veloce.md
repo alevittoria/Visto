@@ -8,8 +8,25 @@ Con lo script (avvia backend + frontend e si chiude con il tasto "q"):
 ./avvio-veloce.sh
 ```
 
-Alla prima esecuzione lo script prepara il toolchain in primo piano (`visto setup`):
-vien mostrata la licenza Android SDK e va accettata scrivendo `y`. Le esecuzioni
+Alla prima esecuzione lo script rileva cosa manca (dipendenze backend, dipendenze
+frontend, toolchain Visto), lo elenca e chiede conferma in inglese:
+
+```
+The following components are not installed yet:
+  - Backend Python dependencies (uv sync)
+  - Frontend JavaScript dependencies (pnpm install)
+  - Visto toolchain (Node, JDK, Android SDK, Appium)
+
+Install now? [y/N]
+```
+
+Solo digitando `y` (o `yes`) e premendo Invio procede con le installazioni; qualsiasi
+altra risposta (incluso Invio senza `y`) esce immediatamente senza installare nulla
+e senza avviare Visto. Le esecuzioni successive, con tutto già installato, non
+mostrano questo prompt e proseguono direttamente.
+
+Il toolchain viene preparato in primo piano (`visto setup`): alla prima esecuzione
+viene mostrata la licenza Android SDK e va accettata scrivendo `y`. Le esecuzioni
 successive la rilevano già accettata e proseguono senza prompt.
 
 ## Avviare il progetto
