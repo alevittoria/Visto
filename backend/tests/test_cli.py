@@ -22,7 +22,7 @@ from visto.adapters.storage import LocalArtifactStore, SQLiteRunStore
 from visto.application.loop import RunLoop
 from visto.application.ports import PortError
 from visto.application.runtime import MutableRunControl, SystemClock
-from visto.cli import main, parser, resolved_data_dir
+from visto.cli import main, parser, resolved_data_dir, resolved_home
 from visto.domain.models import Action, AgentDecision, Goal, Observation, TechnicalReceipt
 from visto.home import VistoHome
 from visto.runner import RunnerSettings, build_runtime, new_run
@@ -496,6 +496,14 @@ def test_ios_runtime_gets_the_tunnel_preparation(root):
 def test_cli_data_dir_follows_home(tmp_path):
     args = parser().parse_args(["inspect", "--home", str(tmp_path), "--run-id", "r"])
     assert resolved_data_dir(args) == tmp_path / "data"
+
+
+def test_resolved_home_is_absolute_for_a_relative_path(tmp_path, monkeypatch):
+    # A relative --home used to leak into child processes running with a different
+    # cwd (the Appium install), failing with FileNotFoundError on the node binary.
+    monkeypatch.chdir(tmp_path)
+    args = parser().parse_args(["setup", "--home", "relative-home"])
+    assert resolved_home(args).root == (tmp_path / "relative-home").resolve()
 
 
 def test_explicit_data_dir_wins_over_home(tmp_path):

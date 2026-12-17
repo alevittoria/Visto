@@ -60,7 +60,11 @@ def positive(value):
 
 
 def resolved_home(args) -> VistoHome:
-    return default_home() if args.home is None else VistoHome(args.home)
+    if args.home is None:
+        return default_home()
+    # An absolute root keeps the paths valid even when a child process runs with a
+    # different working directory (e.g. the Appium install chdirs before exec).
+    return VistoHome(args.home.expanduser().resolve())
 
 
 def resolved_data_dir(args) -> Path:

@@ -87,7 +87,9 @@ dated progress notes here.
   checksum-verified portable Node, JDK and Android platform-tools/build-tools
   into the Visto home (`~/.visto`) after the Android SDK license is accepted,
   then installs Appium from the shipped lockfile (UiAutomator2 everywhere, plus
-  XCUITest on macOS). No system environment variable or `PATH` is changed.
+  XCUITest on macOS). The CLI resolves `--home` to an absolute path, so a relative
+  home also works when child processes run from another directory. No system
+  environment variable or `PATH` is changed.
   `visto start` runs Appium as a child process and the backend, which also
   serves the console, from one terminal. Settings (active AI provider, one key
   per provider in an owner-only secrets file whose earlier OpenAI-only form stays
