@@ -10,6 +10,7 @@ import pytest
 from visto.adapters.ai import PROVIDERS, OfflineAgent, http_worker
 from visto.adapters.ai import offline_config
 from visto.adapters.ai.agent import INSTRUCTION_VERSION
+from visto.adapters.ai.schema import SCHEMA
 from visto.application.context import AgentContext, PresentedImage
 from visto.application.ports import PortError
 from visto.domain.commands import CommandKind
@@ -156,7 +157,10 @@ def test_round_trip_uses_config_key_and_openai_wire(config_file):
     sent = bodies[0]
     assert sent["model"] == COORDINATES["model"]
     assert sent["max_tokens"] == 4096
-    assert sent["response_format"] == {"type": "json_object"}
+    response_format = sent["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True
+    assert response_format["json_schema"]["schema"] == SCHEMA
     system, user = sent["messages"]
     assert system["role"] == "system" and system["content"].strip()
     assert user["role"] == "user"

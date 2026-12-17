@@ -2,9 +2,12 @@
 
 Coordinates (base URL, key, model) come from the offline config file, never
 from the caller. Wire format: the OpenAI Chat Completions request/response
-(docs/references.md), which Ollama, vLLM and llama.cpp all serve. No SDK, no
-retries, no fallback provider: an unreachable server is an infrastructure
-failure, like any other provider.
+(docs/references.md), which Ollama, vLLM and llama.cpp all serve. The decision
+schema travels as a json_schema response format, the same structured-output
+shape the OpenAI adapter uses; servers that only serve json_object do not get
+the schema and fail the strict decode. No SDK, no retries, no fallback
+provider: an unreachable server is an infrastructure failure, like any other
+provider.
 """
 
 import base64
@@ -15,6 +18,7 @@ from visto.domain.models import ModelUsage
 
 from . import offline_config
 from .agent import Screenshot, VisionAgent, single_text, token_usage
+from .schema import SCHEMA
 
 
 class OfflineAgent(VisionAgent):
@@ -63,8 +67,15 @@ class OfflineAgent(VisionAgent):
                 {"role": "user", "content": content},
             ],
             "max_tokens": self.max_output_tokens,
-            # JSON mode; the client still validates the decision schema strictly.
-            "response_format": {"type": "json_object"},
+            # The decision schema itself; the client still validates strictly.
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": self.schema_name,
+                    "strict": True,
+                    "schema": SCHEMA,
+                },
+            },
         }
 
     def read_reply(self, response: dict) -> tuple[str, ModelUsage]:

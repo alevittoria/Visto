@@ -490,6 +490,8 @@ repository yet; only its scripts were exercised locally.
 - [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat):
   wire format used by `backend/src/visto/adapters/ai/offline.py` against any
   OpenAI-compatible local server — message list with `text`/`image_url` content
-  parts, `max_tokens` and `response_format: json_object`. Ollama, vLLM and
-  llama.cpp serve this shape. The base URL, key and model come from the local
-  config file (`adapters/ai/offline_config.py`), never from the caller.
+  parts, `max_tokens` and `response_format` carrying the decision schema as a
+  `json_schema` structured-output object (the same field the Responses API
+  carries under `text.format`). Ollama, vLLM and llama.cpp serve this shape.
+  The base URL, key and model come from the local config file
+  (`adapters/ai/offline_config.py`), never from the caller.
