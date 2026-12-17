@@ -13,7 +13,7 @@ from visto.adapters.devices import AttachedDevice, InventoryUnavailable, Platfor
 from visto.adapters.settings.store import Settings, SettingsStore
 from visto.commands.doctor import adb_server_version, collect_checks, run_doctor
 from visto.home import VistoHome
-from visto.toolchain import Toolchain, load_manifest
+from visto.toolchain import Toolchain, host_key, load_manifest
 from visto.toolchain.appium import appium_flavor, appium_version
 from visto.toolchain.license import record_acceptance
 
@@ -171,14 +171,16 @@ def test_doctor_device_states(tmp_path):
 
 
 def test_doctor_toolchain_license_and_key(tmp_path):
-    empty = by_name(collect_checks(VistoHome(tmp_path / "empty"), host="win-x64", **probes()))
+    # The installed fixture builds the toolchain for the real host; doctor must be
+    # asked about that same host or the Appium flavor never matches.
+    empty = by_name(collect_checks(VistoHome(tmp_path / "empty"), host=host_key(), **probes()))
     assert empty["Toolchain"].ok is False and "visto setup" in empty["Toolchain"].detail
     assert empty["Android SDK license"].ok is False
     assert empty["Provider key"].ok is False
     assert empty["Appium"].ok is None
     home = installed(tmp_path)
     SettingsStore(home).set_api_key("sk-test-secret77")
-    ready = by_name(collect_checks(home, host="win-x64", **probes(appium=True)))
+    ready = by_name(collect_checks(home, host=host_key(), **probes(appium=True)))
     assert ready["Toolchain"].ok and ready["Android SDK license"].ok
     assert ready["Provider key"].ok and ready["Appium"].ok
 
@@ -186,13 +188,15 @@ def test_doctor_toolchain_license_and_key(tmp_path):
 def test_run_doctor_exit_code_and_lines(tmp_path):
     lines = []
     home = installed(tmp_path)
-    assert run_doctor(home, json_output=False, output=lines.append, host="win-x64", **probes()) == 2
+    assert (
+        run_doctor(home, json_output=False, output=lines.append, host=host_key(), **probes()) == 2
+    )
     assert all(re.match(r"\[(ok|!!|--)\] [^:]+: ", line) for line in lines)
     assert any(line.startswith("[!!] Provider key: ") for line in lines)
     SettingsStore(home).set_api_key("sk-test-secret77")
     lines.clear()
     ready = probes(devices=[("device-A", "device")])
-    assert run_doctor(home, json_output=True, output=lines.append, host="win-x64", **ready) == 0
+    assert run_doctor(home, json_output=True, output=lines.append, host=host_key(), **ready) == 0
     data = json.loads(lines[0])
     checks = {check["name"]: check for check in data["checks"]}
     assert checks["Provider key"]["ok"] is True and data["ok"] is True
