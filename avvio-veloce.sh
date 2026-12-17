@@ -49,6 +49,10 @@ if ! command -v pnpm >/dev/null 2>&1; then
   echo "ERRORE: 'pnpm' non trovato (Node 24 + 'corepack enable')." >&2
   exit 1
 fi
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$NODE_MAJOR" -lt 24 ]; then
+  echo "ATTENZIONE: il frontend richiede Node 24.x (attuale: $(node -v 2>/dev/null)); passare a Node 24 (es. 'nvm install 24.19')." >&2
+fi
 
 if [ ! -d backend/.venv ]; then
   echo "Prima installazione: dipendenze backend (uv sync)..."
@@ -57,6 +61,15 @@ fi
 if [ ! -d frontend/node_modules ]; then
   echo "Prima installazione: dipendenze frontend (pnpm install)..."
   (cd frontend && pnpm install --frozen-lockfile) || exit 1
+fi
+
+# Il toolchain (Node, JDK, Android SDK, Appium) si prepara in primo piano: alla
+# prima esecuzione la licenza Android SDK va accettata interattivamente, cosa
+# impossibile per un processo avviato in background.
+echo "Preparazione toolchain Visto (alla prima esecuzione viene mostrata la licenza Android SDK)..."
+if ! uv run --project backend visto setup --home .work/home; then
+  echo "ERRORE: toolchain non installato (licenza Android SDK non accettata oppure errore di installazione)." >&2
+  exit 1
 fi
 
 echo "Avvio backend (API + Appium) su http://127.0.0.1:8000 ..."

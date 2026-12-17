@@ -1,10 +1,16 @@
 # Avvio veloce
 
+Lo script richiede Node 24.x, `uv` e `pnpm`.
+
 Con lo script (avvia backend + frontend e si chiude con il tasto "q"):
 
 ```bash
 ./avvio-veloce.sh
 ```
+
+Alla prima esecuzione lo script prepara il toolchain in primo piano (`visto setup`):
+vien mostrata la licenza Android SDK e va accettata scrivendo `y`. Le esecuzioni
+successive la rilevano già accettata e proseguono senza prompt.
 
 ## Avviare il progetto
 
