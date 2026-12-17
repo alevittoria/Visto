@@ -25,6 +25,9 @@ facilmente tramite un file JSON. Analisi di riferimento: `set_llm_offline.md`.
 - [x] References documentali (`docs/references.md`, sezione "Offline provider").
 - [x] Istruzioni sintetiche `avvio_veloce.md` (avvio progetto + configurazione nuovo
       modello offline via JSON).
+- [x] Script `avvio-veloce.sh`: avvia backend (`visto start`, home `.work/home`) e
+      frontend (`pnpm dev`), attende "q" (o la morte di un processo) e chiude tutti
+      i processi; logica verificata con stub (nessun servizio reale avviato).
 
 ## Prossimi passi
 

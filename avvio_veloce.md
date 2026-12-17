@@ -1,5 +1,11 @@
 # Avvio veloce
 
+Con lo script (avvia backend + frontend e si chiude con il tasto "q"):
+
+```bash
+./avvio-veloce.sh
+```
+
 ## Avviare il progetto
 
 ```bash
