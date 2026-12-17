@@ -29,8 +29,8 @@ from .schema import decode_decision
 from .transport import MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, request_response
 
 INSTRUCTION_VERSIONS = {
-    Platform.ANDROID: "android-agent-v4",
-    Platform.IOS: "ios-agent-v2",
+    Platform.ANDROID: "android-agent-v5",
+    Platform.IOS: "ios-agent-v3",
 }
 # The shared core each version renders with; earlier versions keep their own text.
 INSTRUCTION_CORES = {
@@ -38,6 +38,8 @@ INSTRUCTION_CORES = {
     "ios-agent-v1": "agent-core.md",
     "android-agent-v4": "agent-core-v2.md",
     "ios-agent-v2": "agent-core-v2.md",
+    "android-agent-v5": "agent-core-v3.md",
+    "ios-agent-v3": "agent-core-v3.md",
 }
 PLATFORM_NOTES_MARKER = "\n<!-- platform notes -->\n"
 PLATFORM_NAMES = {Platform.ANDROID: "Android", Platform.IOS: "iOS"}
@@ -58,6 +60,15 @@ def history_data(value):
     if isinstance(value, tuple):
         return [history_data(v) for v in value]
     return value
+
+
+def _labelize(value, labels: dict):
+    """Replace known identifiers with the short labels the model is asked to cite."""
+    if isinstance(value, dict):
+        return {k: _labelize(v, labels) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_labelize(v, labels) for v in value]
+    return labels.get(value, value) if isinstance(value, str) else value
 
 
 def _prompt(name: str) -> str:
@@ -162,22 +173,33 @@ class VisionAgent:
             source = (o.width, o.height)
             scales[o.observation_id] = Scale(source, presented_size(*source, limits))
         current = scales[context.current_observation_id]
+        # Short per-turn labels replace long identifiers the model must copy exactly.
+        labels = {
+            image.observation.observation_id: f"O{i + 1}"
+            for i, image in enumerate(context.images)
+        }
+        if context.previous_action is not None:
+            labels[context.previous_action.action_id] = "A1"
         metadata = {
             # Attachments are listed separately, without private storage references.
             "original_goal": {
                 k: v for k, v in asdict(context.run.goal).items() if k != "attachments"
             },
             "configuration": asdict(context.run.configuration),
-            "current_observation_id": context.current_observation_id,
+            "current_observation": labels[context.current_observation_id],
             "working_plan": context.working_plan,
-            "previous_action": history_data(
-                presented_history(context.previous_action, scales, current)
-            ),
+            "previous_action": _labelize(
+                history_data(presented_history(context.previous_action, scales, current)), labels
+            )
+            if context.previous_action
+            else None,
             "previous_receipt": (
-                asdict(context.previous_receipt) if context.previous_receipt else None
+                _labelize(asdict(context.previous_receipt), labels)
+                if context.previous_receipt
+                else None
             ),
             "recent_decisions": [
-                history_data(presented_history(d, scales, current))
+                _labelize(history_data(presented_history(d, scales, current)), labels)
                 for d in context.recent_decisions
             ],
             "attributed_user_answers": [asdict(a) for a in context.answers],
@@ -209,7 +231,7 @@ class VisionAgent:
             width, height = scale.presented
             description = json.dumps(
                 {
-                    "observation_id": o.observation_id,
+                    "label": labels[o.observation_id],
                     "width": width,
                     "height": height,
                     "rotation": o.rotation,

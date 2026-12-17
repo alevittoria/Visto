@@ -77,7 +77,7 @@ def factory(root, steps):
                     "kind": "conclude",
                     "verdict": step,
                     "explanation": "Fake wire AI assessment",
-                    "observation_ids": [meta["current_observation_id"]],
+                    "observation_ids": [meta["current_observation"]],
                     "findings": [],
                 }
             else:
@@ -90,7 +90,7 @@ def factory(root, steps):
                     "action_id": previous["action_id"],
                     "verdict": "unclear",
                     "explanation": "Fake wire effect",
-                    "observation_ids": [meta["current_observation_id"]],
+                    "observation_ids": [meta["current_observation"]],
                 }
             )
             answer = {
@@ -469,8 +469,8 @@ def test_run_rejects_an_unknown_platform(root, monkeypatch):
 @pytest.mark.parametrize(
     "platform,device_class,adapter,instructions",
     [
-        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v4"),
-        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v2"),
+        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v5"),
+        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v3"),
     ],
 )
 def test_runtime_selects_the_adapter_and_versions_from_the_platform(

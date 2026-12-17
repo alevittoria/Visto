@@ -192,6 +192,23 @@ def test_invalid_commands_and_unpresented_evidence_rejected(context, next_value)
         )
 
 
+def test_short_labels_resolve_to_real_identifiers(context):
+    # The model cites O1/A1 labels; decoding maps them back before strict validation.
+    value = payload()
+    value["next"]["observation_ids"] = ["O1"]
+    reply = asyncio.run(
+        OpenAIAgent("secret", transport=lambda *a: response(value)).decide(context, 1000)
+    )
+    assert reply.decision.next.assessment.observation_ids == ("o",)
+    # An unknown label is a format error, not a silent pass.
+    value = payload()
+    value["next"]["observation_ids"] = ["O9"]
+    with pytest.raises(PortError, match="malformed"):
+        asyncio.run(
+            OpenAIAgent("secret", transport=lambda *a: response(value)).decide(context, 1000)
+        )
+
+
 def test_usage_missing_remains_unknown(context):
     r = response()
     del r["usage"]
@@ -240,8 +257,8 @@ def test_android_instructions_are_byte_identical_after_refactoring():
 
 def test_current_instructions_explain_attachments_and_findings():
     assert INSTRUCTION_VERSIONS == {
-        Platform.ANDROID: "android-agent-v4",
-        Platform.IOS: "ios-agent-v2",
+        Platform.ANDROID: "android-agent-v5",
+        Platform.IOS: "ios-agent-v3",
     }
     for platform in Platform:
         text = load_instructions(platform)
