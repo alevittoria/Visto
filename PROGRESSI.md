@@ -16,21 +16,18 @@ facilmente tramite un file JSON. Analisi di riferimento: `set_llm_offline.md`.
       `PROVIDERS` (selezionabile da CLI/console come provider `offline`).
 - [x] `http_worker.py`: endpoint del provider offline risolto dal file di
       configurazione locale (mai dal packet del chiamante); redirect sempre rifiutati.
-
-## Prossimi passi
-
 - [x] Bypass del gate "chiave obbligatoria" per il provider offline (chiave dal JSON):
       CLI e readiness API accettano la chiave del file senza `set-key`.
 - [x] Test dedicati `backend/tests/test_ai_offline.py` (16 test, solo fake, nessuna
       rete): caricamento/validazione config, wire format, chiavi, errori, endpoint
       del worker. Suite completa: 747 passed (2 fallimenti in `test_commands_doctor`
-      preesistenti, presenti anche su albero pulito).
+      esistenti anche su albero pulito).
+- [x] References documentali (`docs/references.md`, sezione "Offline provider").
 
 ## Prossimi passi
 
 - [ ] Verifica live contro il server locale (richiede il server acceso; prerequisito
       dichiarato, non eseguita automaticamente).
-- [ ] References documentali (`docs/references.md`).
 
 ## Note
 
