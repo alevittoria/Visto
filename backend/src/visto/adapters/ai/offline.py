@@ -2,15 +2,16 @@
 
 Coordinates (base URL, key, model) come from the offline config file, never
 from the caller. Wire format: the OpenAI Chat Completions request/response
-(docs/references.md), which Ollama, vLLM and llama.cpp all serve. The decision
-schema travels as a json_schema response format, the same structured-output
-shape the OpenAI adapter uses; servers that only serve json_object do not get
-the schema and fail the strict decode. No SDK, no retries, no fallback
-provider: an unreachable server is an infrastructure failure, like any other
-provider.
+(docs/references.md), which Ollama, vLLM and llama.cpp all serve. By default
+the decision schema travels as a json_schema response format; servers that
+only serve json_object are configured with "structured_output": false, which
+sends the schema as prompt text instead. Either way the client decodes and
+validates every decision strictly. No SDK, no retries, no fallback provider:
+an unreachable server is an infrastructure failure, like any other provider.
 """
 
 import base64
+import json
 
 from visto.adapters.devices import Platform
 from visto.application.ports import PortError
@@ -46,6 +47,14 @@ class OfflineAgent(VisionAgent):
             transport=transport,
             max_output_tokens=max_output_tokens,
         )
+        self._structured = config.structured_output
+        if not self._structured:
+            # A json_object-only server gets no response schema; the same schema
+            # as prompt text keeps the strict local decode reachable.
+            self._instructions += (
+                "\n\nRespond with exactly one JSON object, no prose, matching this "
+                "decision schema:\n" + json.dumps(SCHEMA, ensure_ascii=False)
+            )
 
     def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
         content = [{"type": "text", "text": metadata_text}]
@@ -67,15 +76,20 @@ class OfflineAgent(VisionAgent):
                 {"role": "user", "content": content},
             ],
             "max_tokens": self.max_output_tokens,
-            # The decision schema itself; the client still validates strictly.
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": self.schema_name,
-                    "strict": True,
-                    "schema": SCHEMA,
-                },
-            },
+            # The decision schema itself, or prompt text when the server cannot
+            # serve schemas; the client still validates strictly either way.
+            "response_format": (
+                {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": self.schema_name,
+                        "strict": True,
+                        "schema": SCHEMA,
+                    },
+                }
+                if self._structured
+                else {"type": "json_object"}
+            ),
         }
 
     def read_reply(self, response: dict) -> tuple[str, ModelUsage]:

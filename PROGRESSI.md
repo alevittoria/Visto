@@ -14,7 +14,17 @@ Ramо: `llm-offline`. Un commit per intervento; test backend eseguiti a ogni com
   testo diceva "original width and height": mismatch silenzioso quando l'immagine
   viene ridimensionata).
 
-### 3. Metadata compatto (P3) — commit corrente
+### 4. Degradazione json_object per provider offline (P5, versione ridotta) — commit corrente
+- `offline_config`: nuova opzione `structured_output` (default true). Con `false`,
+  `OfflineAgent` invia `response_format: {"type": "json_object"}` e include lo schema
+  di decisione come testo nel system prompt: i server locali che non servono
+  json_schema restano utilizzabili; la decode/validazione client resta identica e severa.
+- Scelta: l'appiattimento completo dello schema anyOf a 5 rami (P5.1) è rimandato:
+  tocca tutti e 4 i provider, la validazione locale e gran parte dei test wire; i
+  turni di riparazione (P1) e le etichette (P2) coprono già la maggior parte dei
+  fallimenti di formato dei modelli piccoli. Da valutare con prove su modello reale.
+
+### 3. Metadata compatto (P3) — commit e3066d5
 - Il blob JSON per turno perde: dump integrali dei dataclass (`recent_decisions` con
   run_id/decision_id/identity/usage/piani duplicati fino a 9 volte), `configuration`
   completa. Al loro posto: `limits` compatto (numeri + capacità), piano una sola volta,
@@ -42,9 +52,14 @@ Ramо: `llm-offline`. Un commit per intervento; test backend eseguiti a ogni com
   (riparazione bounded + limite tentativi).
 
 ## Prossimi passi (dall'analisi)
-- P5: schema appiattito + degradazione json_object per provider offline deboli.
+- P5.1: schema appiattito (valutare con prove su modello piccolo reale).
 - P4: scomposizione del core prompt in sezioni condizionali (attachments/answers).
 - P8/P6: profilo "small model", riuso osservazione se frame invariato, settle adattivo.
+
+## Segnalazioni
+- `backend/config/llm_offline.json` è tracciato da git e contiene una API key: da
+  valutare rimozione dal tracking e rotazione della chiave (non toccato in questo
+  ramo per non interrompere l'ambiente locale).
 
 ## Stato verifica
 - `backend`: 753 test passati (suite completa).

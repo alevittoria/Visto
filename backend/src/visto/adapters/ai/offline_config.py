@@ -26,6 +26,8 @@ class OfflineConfig:
     base_url: str
     api_key: str
     model: str
+    # False for servers that only serve json_object; the schema then travels as prompt text.
+    structured_output: bool = True
 
 
 def config_path() -> Path:
@@ -73,7 +75,10 @@ def load() -> OfflineConfig:
     model = data.get("model", FALLBACK_MODEL)
     if type(model) is not str or MODEL_PATTERN.fullmatch(model) is None:
         raise ValueError("Offline LLM config model is invalid")
-    return OfflineConfig(base_url, key.strip(), model)
+    structured = data.get("structured_output", True)
+    if type(structured) is not bool:
+        raise ValueError("Offline LLM config structured_output must be a boolean")
+    return OfflineConfig(base_url, key.strip(), model, structured)
 
 
 def catalog_default_model() -> str:

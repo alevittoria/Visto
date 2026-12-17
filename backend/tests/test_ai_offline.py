@@ -176,6 +176,28 @@ def test_stored_key_wins_over_config_key(config_file):
     assert keys == ["stored-test-key"]
 
 
+def test_json_object_mode_sends_schema_as_prompt_text(config_file):
+    # A local server that only serves json_object still gets the schema, as text;
+    # the strict client-side decode is unchanged.
+    config_file.write_text(
+        json.dumps({**COORDINATES, "structured_output": False}), encoding="utf-8"
+    )
+    reply, _, bodies = run_decide(offline_reply())
+    assert isinstance(reply.decision.next, Conclude)
+    request = bodies[0]
+    assert request["response_format"] == {"type": "json_object"}
+    assert "decision schema" in request["messages"][0]["content"]
+    assert '"kind"' in request["messages"][0]["content"]
+
+
+def test_structured_output_must_be_boolean(config_file):
+    config_file.write_text(
+        json.dumps({**COORDINATES, "structured_output": "yes"}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="structured_output"):
+        offline_config.load()
+
+
 @pytest.mark.parametrize(
     "reply",
     [
