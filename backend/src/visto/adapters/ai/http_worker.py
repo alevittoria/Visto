@@ -1,4 +1,8 @@
-"""Fixed one-request HTTPS child. Never print credentials or raw exception details."""
+"""Fixed one-request provider child. Never print credentials or raw exception details.
+
+The offline provider's endpoint comes from the trusted local config file read
+here, never from the caller packet.
+"""
 
 import base64
 import json
@@ -11,6 +15,7 @@ from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from . import offline_config
 from .providers import TRANSCRIPTION_PROVIDER
 from .transport import (
     AUDIO_EXTENSIONS,
@@ -61,6 +66,21 @@ ENDPOINTS = {
         headers=(("Api-Revision", GEMINI_REVISION),),
     ),
 }
+
+
+def resolve_endpoints(provider: str) -> Endpoints:
+    """The fixed per-provider endpoints; only the offline ones are file-driven."""
+    if provider != "offline":
+        if provider not in ENDPOINTS:
+            raise ValueError("Invalid provider")
+        return ENDPOINTS[provider]
+    config = offline_config.load()
+    return Endpoints(
+        config.base_url + "/chat/completions",
+        config.base_url + "/models/",
+        "Authorization",
+        "Bearer ",
+    )
 
 
 class RejectRedirects(HTTPRedirectHandler):
@@ -126,9 +146,9 @@ def handle_packet(raw: bytes) -> dict:
         )
         if type(packet) is not dict or set(packet) not in shapes:
             raise ValueError("Invalid packet")
-        if packet["provider"] not in ENDPOINTS:
+        if packet["provider"] not in ENDPOINTS and packet["provider"] != "offline":
             raise ValueError("Invalid provider")
-        endpoints = ENDPOINTS[packet["provider"]]
+        endpoints = resolve_endpoints(packet["provider"])
         key, timeout = packet["api_key"], packet["timeout_ms"]
         if (
             type(key) is not str

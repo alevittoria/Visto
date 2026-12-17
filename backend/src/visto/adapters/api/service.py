@@ -20,6 +20,7 @@ from visto.adapters.ai import (
     TRANSCRIPTION_MODEL,
     TRANSCRIPTION_PROVIDER,
     Provider,
+    offline_config,
     transcribe,
 )
 from visto.adapters.attachments import (
@@ -213,7 +214,7 @@ class ExecutionService:
             )
         except (ValueError, OSError):
             error = "Server configuration is invalid; check local operator settings"
-        configured = bool(key.strip()) and error is None
+        configured = (bool(key.strip()) or offline_config.key_ready(provider.id)) and error is None
         return {
             "configured": configured,
             "provider": provider.id,

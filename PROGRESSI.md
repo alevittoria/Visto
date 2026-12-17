@@ -11,13 +11,16 @@ facilmente tramite un file JSON. Analisi di riferimento: `set_llm_offline.md`.
 - [x] Modulo `backend/src/visto/adapters/ai/offline_config.py`: lettura e validazione
       del JSON (variabile d'ambiente `VISTO_LLM_OFFLINE_CONFIG` per sovrascrivere il
       percorso; default: `backend/config/llm_offline.json`).
+- [x] Adapter `OfflineAgent` (`adapters/ai/offline.py`): wire format OpenAI-compatible
+      chat completions (testo + immagini + JSON mode); registrato in `AGENTS` e in
+      `PROVIDERS` (selezionabile da CLI/console come provider `offline`).
+- [x] `http_worker.py`: endpoint del provider offline risolto dal file di
+      configurazione locale (mai dal packet del chiamante); redirect sempre rifiutati.
 
 ## Prossimi passi
 
-- [ ] Adapter `OfflineAgent` + registrazione in `AGENTS`/`PROVIDERS`.
-- [ ] Supporto endpoint offline nel worker HTTP sandbox.
-- [ ] Bypass del gate "chiave obbligatoria" per il provider offline (chiave dal JSON).
-- [ ] Test + verifica.
+- [x] Bypass del gate "chiave obbligatoria" per il provider offline (chiave dal JSON).
+- [ ] Test dedicati + verifica finale.
 
 ## Note
 
