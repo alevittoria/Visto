@@ -311,6 +311,9 @@ class TunnelSupervisor:
 
     def start(self) -> None:
         with self._lock:
+            # Visto may have begun stopping while the password prompt was answered.
+            if self._stopping.is_set():
+                return
             if not port_in_use(REGISTRY_PORT):
                 self._launch(READY_TIMEOUT_S)
 

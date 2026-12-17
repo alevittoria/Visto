@@ -22,7 +22,9 @@ dated progress notes here.
   `adb devices -l`; the backend starts the adb server at startup.
 - **iOS tunnel**: on macOS `visto start` runs the XCUITest driver's tunnel script as
   root through sudo (one password prompt, credential refreshed while running,
-  ownership and permission checks before escalating, `--no-ios-tunnel` to opt out),
+  ownership and permission checks before escalating, `--no-ios-tunnel` to opt out).
+  The prompt and the first launch run in a background thread, so the API and console
+  serve even before the password is answered or without it; it
   prints a notice when the script ends on its own, starts it again before a run on a
   physical iPhone when it has ended, and stops it after Appium. The tunnel only covers
   phones connected by USB cable. Refreshing the device list also

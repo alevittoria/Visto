@@ -2,6 +2,7 @@ import os
 import socket
 import sqlite3
 import subprocess
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -508,7 +509,14 @@ def tunnel_home(tmp_path, monkeypatch) -> VistoHome:
     return home
 
 
-def test_ios_tunnel_starts_before_appium_and_stops_with_visto(tmp_path, quiet, monkeypatch):
+def wait_for_tunnel(order, timeout_s: float = 5.0) -> None:
+    """The tunnel comes up in a background thread while the server serves."""
+    deadline = time.monotonic() + timeout_s
+    while "tunnel started" not in order and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+
+def test_ios_tunnel_starts_with_visto_and_stops_with_it(tmp_path, quiet, monkeypatch):
     home = tunnel_home(tmp_path, monkeypatch)
     order = []
     sudo = FakeSudo()
@@ -522,17 +530,23 @@ def test_ios_tunnel_starts_before_appium_and_stops_with_visto(tmp_path, quiet, m
         order.append("appium started")
         return FakePopen()
 
+    def serve(app, port, **kwargs):
+        # The password prompt never blocks the server: the tunnel arrives in time.
+        wait_for_tunnel(order)
+
     code = run_start(
         home,
         open_browser=False,
-        serve=immediate,
+        serve=serve,
         popen=appium_popen,
         ios_tunnel=True,
         sudo=sudo,
         tunnel_popen=tunnel_popen,
     )
     assert code == 0
-    assert order == ["tunnel started", "appium started", "tunnel stopped"]
+    assert "appium started" in order
+    assert "tunnel started" in order
+    assert order[-1] == "tunnel stopped"
 
 
 def test_failed_tunnel_authentication_is_explained_and_appium_still_starts(tmp_path, quiet):
@@ -578,6 +592,7 @@ def test_tunnel_stops_reporting_before_appium_stops_and_is_terminated_after(
             super()._terminate()
 
     def serve(app, port, **kwargs):
+        wait_for_tunnel(order)
         raise KeyboardInterrupt
 
     code = run_start(

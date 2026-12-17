@@ -3,6 +3,7 @@
 import os
 import signal
 import subprocess
+import threading
 import webbrowser
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -130,26 +131,22 @@ def _termination_interrupts():
             signal.signal(number, handler)
 
 
-def _start_tunnel(home, paths, sudo, tunnel_popen, output) -> TunnelSupervisor | None:
+def _start_tunnel(home, paths, sudo, tunnel_popen, output) -> tuple[TunnelSupervisor | None, threading.Thread | None]:
     """The iOS tunnel and what restarts it, unless one already answers. Never fatal.
 
+    The password prompt and the first launch run in a background thread: the API and
+    console serve regardless of whether the administrator password is ever entered.
     The supervisor exists even when the first launch finds no phone on USB: the next
     iOS run starts the tunnel again with the credential cached here.
     """
     if appium_process.port_in_use(ios_tunnel.REGISTRY_PORT):
-        return None
+        return None, None
     try:
         # Before the password prompt: refuse to run as root code others can change.
         ios_tunnel.check_trusted(paths, home.root)
     except TunnelUnavailable as error:
         output(f"The iOS tunnel was not started: {error}")
-        return None
-    if not sudo.authenticate():
-        output(
-            "The iOS tunnel was not started: administrator access was not granted. "
-            "Physical iOS devices are unavailable until Visto is restarted."
-        )
-        return None
+        return None, None
     tunnels = TunnelSupervisor(
         paths,
         home.logs / "ios-tunnel.log",
@@ -158,8 +155,19 @@ def _start_tunnel(home, paths, sudo, tunnel_popen, output) -> TunnelSupervisor |
         popen=tunnel_popen,
         notify=output,
     )
-    tunnels.start()
-    return tunnels
+
+    def bring_up() -> None:
+        if not sudo.authenticate():
+            output(
+                "The iOS tunnel was not started: administrator access was not granted. "
+                "Physical iOS devices are unavailable until Visto is restarted."
+            )
+            return
+        tunnels.start()
+
+    thread = threading.Thread(target=bring_up, name="ios-tunnel", daemon=True)
+    thread.start()
+    return tunnels, thread
 
 
 def _serve(
@@ -186,10 +194,13 @@ def _serve(
 
     appium = None
     tunnel = None
+    tunnel_thread = None
     with _termination_interrupts():
         try:
             if tunnel_sudo is not None:
-                tunnel = _start_tunnel(home, paths, tunnel_sudo, tunnel_popen, output)
+                tunnel, tunnel_thread = _start_tunnel(
+                    home, paths, tunnel_sudo, tunnel_popen, output
+                )
             try:
                 appium = AppiumProcess.start(paths, env, appium_port, log, popen=popen)
             except PortBusy:
@@ -222,3 +233,7 @@ def _serve(
                 appium.stop()
             if tunnel is not None:
                 tunnel.stop()
+            if tunnel_thread is not None:
+                # Let a password prompt still being answered finish first so its notice
+                # is not lost; the stopped supervisor refuses any launch that follows.
+                tunnel_thread.join(timeout=10)
