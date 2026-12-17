@@ -143,6 +143,26 @@ uv run --project backend visto start --home .work/home --no-browser &
 BACKEND_PID=$!
 disown "$BACKEND_PID" 2>/dev/null || true
 
+# Attendi che il backend sia in ascolto prima di avviare il frontend: cosi il
+# proxy di Vite non produce errori ECONNREFUSED mentre il backend sta partendo.
+echo "Attendo che il backend sia pronto..."
+bw=0
+while [ $bw -lt 60 ]; do
+  if ! alive "$BACKEND_PID"; then
+    echo "ATTENZIONE: il backend si e' chiuso durante l'avvio." >&2
+    break
+  fi
+  if curl -sf -o /dev/null http://127.0.0.1:8000/api/health 2>/dev/null; then
+    echo "Backend pronto."
+    break
+  fi
+  sleep 1
+  bw=$((bw + 1))
+done
+if [ $bw -ge 60 ] && alive "$BACKEND_PID"; then
+  echo "ATTENZIONE: il backend non ha risposto entro 60 s; il frontend potra' mostrare errori temporanei." >&2
+fi
+
 echo "Avvio frontend (console di sviluppo) su http://127.0.0.1:5173 ..."
 (
   cd "$ROOT/frontend" || exit 1
