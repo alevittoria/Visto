@@ -31,3 +31,6 @@ Thumbs.db
 
 # Brainstorming mockups and agent session state
 .superpowers/
+
+# Local analysis notes (kept out of version control)
+zdocs_analisi/
