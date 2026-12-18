@@ -6,6 +6,8 @@ switching never discards another provider's key.
 
 from dataclasses import dataclass
 
+from .offline_config import catalog_default_model
+
 
 @dataclass(frozen=True, slots=True)
 class Provider:
@@ -31,7 +33,10 @@ ANTHROPIC = Provider(
 GEMINI = Provider(
     "gemini", "Google Gemini", ("gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash"), "google"
 )
-PROVIDERS: dict[str, Provider] = {p.id: p for p in (OPENAI, ANTHROPIC, GEMINI)}
+# One local OpenAI-compatible server; its coordinates live in the config file
+# (adapters/ai/offline_config.py), the default model mirrors that file.
+OFFLINE = Provider("offline", "Offline (local server)", (catalog_default_model(),), "offline")
+PROVIDERS: dict[str, Provider] = {p.id: p for p in (OPENAI, ANTHROPIC, GEMINI, OFFLINE)}
 DEFAULT_PROVIDER = OPENAI.id
 # Speech-to-text for dictated goals is offered by this provider only.
 TRANSCRIPTION_PROVIDER = OPENAI.id

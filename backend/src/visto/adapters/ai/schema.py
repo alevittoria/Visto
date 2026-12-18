@@ -133,11 +133,32 @@ def check_schema(value, schema):
         raise ValueError("Malformed decision field")
 
 
+def _references(context: AgentContext) -> dict[str, str]:
+    """The short labels presented this turn, mapped back to real identifiers.
+
+    The model cites labels (O1..., A1); real identifiers are also accepted so a
+    decision that echoes one is never rejected for style. Unknown references stay
+    unresolved and fail validation, which stays strict.
+    """
+    labels = {
+        f"O{i + 1}": image.observation.observation_id
+        for i, image in enumerate(context.images)
+    }
+    if context.previous_action is not None:
+        labels["A1"] = context.previous_action.action_id
+    return labels
+
+
 def decode_decision(
     payload, context: AgentContext, usage: ModelUsage, to_source=lambda command: command
 ) -> AgentDecision:
     """`to_source` maps a command from the presented image's pixels to the screenshot's."""
     check_schema(payload, SCHEMA)
+    refs = _references(context)
+
+    def real(reference):
+        return refs.get(reference, reference)
+
     decision_id = uuid4().hex
     run_id = context.run.run_id
     nxt = payload["next"]
@@ -157,12 +178,12 @@ def decode_decision(
                     decision_id,
                     SemanticVerdict(nxt["verdict"]),
                     nxt["explanation"],
-                    tuple(nxt["observation_ids"]),
+                    tuple(real(i) for i in nxt["observation_ids"]),
                     tuple(
                         Finding(
                             item["explanation"],
-                            tuple(item["observation_ids"]),
-                            tuple(item["attachment_ids"]),
+                            tuple(real(i) for i in item["observation_ids"]),
+                            tuple(real(i) for i in item["attachment_ids"]),
                         )
                         for item in nxt["findings"]
                     ),
@@ -171,10 +192,10 @@ def decode_decision(
     effect = payload["previous_effect"]
     if effect is not None:
         effect = EffectAssessment(
-            effect["action_id"],
+            real(effect["action_id"]),
             EffectVerdict(effect["verdict"]),
             effect["explanation"],
-            tuple(effect["observation_ids"]),
+            tuple(real(i) for i in effect["observation_ids"]),
         )
     decision = AgentDecision(
         decision_id,

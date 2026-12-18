@@ -22,7 +22,9 @@ dated progress notes here.
   `adb devices -l`; the backend starts the adb server at startup.
 - **iOS tunnel**: on macOS `visto start` runs the XCUITest driver's tunnel script as
   root through sudo (one password prompt, credential refreshed while running,
-  ownership and permission checks before escalating, `--no-ios-tunnel` to opt out),
+  ownership and permission checks before escalating, `--no-ios-tunnel` to opt out).
+  The prompt and the first launch run in a background thread, so the API and console
+  serve even before the password is answered or without it; it
   prints a notice when the script ends on its own, starts it again before a run on a
   physical iPhone when it has ended, and stops it after Appium. The tunnel only covers
   phones connected by USB cable. Refreshing the device list also
@@ -87,7 +89,9 @@ dated progress notes here.
   checksum-verified portable Node, JDK and Android platform-tools/build-tools
   into the Visto home (`~/.visto`) after the Android SDK license is accepted,
   then installs Appium from the shipped lockfile (UiAutomator2 everywhere, plus
-  XCUITest on macOS). No system environment variable or `PATH` is changed.
+  XCUITest on macOS). The CLI resolves `--home` to an absolute path, so a relative
+  home also works when child processes run from another directory. No system
+  environment variable or `PATH` is changed.
   `visto start` runs Appium as a child process and the backend, which also
   serves the console, from one terminal. Settings (active AI provider, one key
   per provider in an owner-only secrets file whose earlier OpenAI-only form stays

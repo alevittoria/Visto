@@ -23,7 +23,9 @@ class GeminiAgent(VisionAgent):
     # Thinking models spend part of this bound on thinking.
     default_max_output_tokens = 16000
 
-    def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
+    def build_request(
+        self, metadata_text: str, screenshots: list[Screenshot], instructions: str
+    ) -> dict:
         content = [{"type": "text", "text": metadata_text}]
         for shot in screenshots:
             content.extend(
@@ -41,7 +43,7 @@ class GeminiAgent(VisionAgent):
             "model": self.model,
             # Stateless: nothing is kept server-side for later retrieval.
             "store": False,
-            "system_instruction": self._instructions,
+            "system_instruction": instructions,
             "input": content,
             "generation_config": {"max_output_tokens": self.max_output_tokens},
             "response_format": {

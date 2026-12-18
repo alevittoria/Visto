@@ -17,7 +17,9 @@ class OpenAIAgent(VisionAgent):
     provider = "openai"
     default_model = "gpt-6-sol"
 
-    def build_request(self, metadata_text: str, screenshots: list[Screenshot]) -> dict:
+    def build_request(
+        self, metadata_text: str, screenshots: list[Screenshot], instructions: str
+    ) -> dict:
         content = [{"type": "input_text", "text": metadata_text}]
         for shot in screenshots:
             content.extend(
@@ -36,7 +38,7 @@ class OpenAIAgent(VisionAgent):
         return {
             "model": self.model,
             "store": False,
-            "instructions": self._instructions,
+            "instructions": instructions,
             "input": [{"role": "user", "content": content}],
             "max_output_tokens": self.max_output_tokens,
             "text": {

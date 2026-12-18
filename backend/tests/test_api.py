@@ -739,7 +739,7 @@ def test_run_creation_defaults_to_android_and_accepts_ios(directory):
         assert (
             configuration["identity"]["instruction_version"] == INSTRUCTION_VERSIONS[Platform.IOS]
         )
-        assert configuration["identity"]["instruction_version"] == "ios-agent-v2"
+        assert configuration["identity"]["instruction_version"] == "ios-agent-v4"
         cancelled = client.post("/api/runs/" + ios.json()["run_id"] + "/cancel", headers=HEADERS)
         assert cancelled.status_code == 202
     assert seen == [Platform.ANDROID, Platform.IOS]

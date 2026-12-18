@@ -22,7 +22,7 @@ from visto.adapters.storage import LocalArtifactStore, SQLiteRunStore
 from visto.application.loop import RunLoop
 from visto.application.ports import PortError
 from visto.application.runtime import MutableRunControl, SystemClock
-from visto.cli import main, parser, resolved_data_dir
+from visto.cli import main, parser, resolved_data_dir, resolved_home
 from visto.domain.models import Action, AgentDecision, Goal, Observation, TechnicalReceipt
 from visto.home import VistoHome
 from visto.runner import RunnerSettings, build_runtime, new_run
@@ -77,7 +77,7 @@ def factory(root, steps):
                     "kind": "conclude",
                     "verdict": step,
                     "explanation": "Fake wire AI assessment",
-                    "observation_ids": [meta["current_observation_id"]],
+                    "observation_ids": [meta["current_observation"]],
                     "findings": [],
                 }
             else:
@@ -90,7 +90,7 @@ def factory(root, steps):
                     "action_id": previous["action_id"],
                     "verdict": "unclear",
                     "explanation": "Fake wire effect",
-                    "observation_ids": [meta["current_observation_id"]],
+                    "observation_ids": [meta["current_observation"]],
                 }
             )
             answer = {
@@ -175,7 +175,7 @@ def test_composed_run_action_wait_question_conclusion_and_durable_inspection(
     assert len([r for r in history if isinstance(r, TechnicalReceipt)]) == 1
     assert len([r for r in history if isinstance(r, AgentDecision)]) == 4
     assert calls[-1]["original_goal"]["text"] == "  original goal  "
-    assert calls[-1]["attributed_user_answers"][0]["text"] == "Synthetic account"
+    assert calls[-1]["user_answers"][0]["text"] == "Synthetic account"
     caps = [
         body["capabilities"]["alwaysMatch"]
         for method, path, body, _ in wire.calls
@@ -305,7 +305,7 @@ def test_observe_only_disables_mutation_capabilities(root, monkeypatch, step, co
     assert (
         main(arguments(root) + ["--observe-only"], factory=compose, output=lambda _: None) == code
     )
-    assert calls[0]["configuration"]["capabilities"] == []
+    assert calls[0]["limits"]["capabilities"] == []
     assert not any(path.endswith("/actions") for _, path, _, _ in wire.calls)
 
 
@@ -469,8 +469,8 @@ def test_run_rejects_an_unknown_platform(root, monkeypatch):
 @pytest.mark.parametrize(
     "platform,device_class,adapter,instructions",
     [
-        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v4"),
-        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v2"),
+        (Platform.ANDROID, AppiumDevice, "appium-wire-v1", "android-agent-v6"),
+        (Platform.IOS, XCUITestDevice, "appium-xcuitest-v1", "ios-agent-v4"),
     ],
 )
 def test_runtime_selects_the_adapter_and_versions_from_the_platform(
@@ -496,6 +496,14 @@ def test_ios_runtime_gets_the_tunnel_preparation(root):
 def test_cli_data_dir_follows_home(tmp_path):
     args = parser().parse_args(["inspect", "--home", str(tmp_path), "--run-id", "r"])
     assert resolved_data_dir(args) == tmp_path / "data"
+
+
+def test_resolved_home_is_absolute_for_a_relative_path(tmp_path, monkeypatch):
+    # A relative --home used to leak into child processes running with a different
+    # cwd (the Appium install), failing with FileNotFoundError on the node binary.
+    monkeypatch.chdir(tmp_path)
+    args = parser().parse_args(["setup", "--home", "relative-home"])
+    assert resolved_home(args).root == (tmp_path / "relative-home").resolve()
 
 
 def test_explicit_data_dir_wins_over_home(tmp_path):

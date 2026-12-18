@@ -172,8 +172,9 @@ def test_providers_listed_with_their_own_key_status(client, home):
     assert body["provider"] == "openai"
     assert body["key"] == {"configured": True, "last4": "0001", "storage": "file"}
     listed = {entry["id"]: entry for entry in body["providers"]}
-    assert set(listed) == {"openai", "anthropic", "gemini"}
+    assert set(listed) == {"openai", "anthropic", "gemini", "offline"}
     assert listed["anthropic"]["key"]["configured"] is False
+    assert listed["offline"]["key"]["configured"] is False
     assert listed["gemini"]["default_model"] == listed["gemini"]["models"][0]
     assert "sk-openai-0001" not in str(body)
 

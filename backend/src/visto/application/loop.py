@@ -440,6 +440,8 @@ class RunLoop:
                     if stopped:
                         return stopped
                     continue
+                # Format-repair turns beyond the first count against the budget.
+                self._sessions[run.run_id].inferences += reply.requests_made - 1
                 decision = reply.decision
                 validate_decision(
                     decision,

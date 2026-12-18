@@ -11,6 +11,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from visto.adapters.ai import offline_config
 from visto.adapters.ai.agent import history_data
 from visto.adapters.ai.providers import PROVIDERS
 from visto.adapters.attachments import MAX_RUN_PAGES, StagedFile, promote, render
@@ -59,7 +60,11 @@ def positive(value):
 
 
 def resolved_home(args) -> VistoHome:
-    return default_home() if args.home is None else VistoHome(args.home)
+    if args.home is None:
+        return default_home()
+    # An absolute root keeps the paths valid even when a child process runs with a
+    # different working directory (e.g. the Appium install chdirs before exec).
+    return VistoHome(args.home.expanduser().resolve())
 
 
 def resolved_data_dir(args) -> Path:
@@ -450,7 +455,7 @@ def main(argv=None, *, output=print, prompt=input, factory=build_runtime):
             ios_signing=stored.ios,
         )
         key = store.api_key(stored.provider)
-        if not key.strip():
+        if not key.strip() and not offline_config.key_ready(stored.provider):
             raise ValueError(
                 "Provider key is not configured; set it in the console Settings page"
                 " or with 'visto settings set-key'"

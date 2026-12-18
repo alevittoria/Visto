@@ -3,6 +3,7 @@
 from .agent import INSTRUCTION_VERSION, INSTRUCTION_VERSIONS, load_instructions
 from .anthropic import AnthropicAgent
 from .gemini import GeminiAgent
+from .offline import OfflineAgent
 from .openai import OpenAIAgent
 from .providers import DEFAULT_PROVIDER, PROVIDERS, TRANSCRIPTION_PROVIDER, Provider, provider
 from .transcription import transcribe
@@ -13,6 +14,7 @@ AGENTS = {
     OpenAIAgent.provider: OpenAIAgent,
     AnthropicAgent.provider: AnthropicAgent,
     GeminiAgent.provider: GeminiAgent,
+    OfflineAgent.provider: OfflineAgent,
 }
 
 __all__ = [
@@ -24,6 +26,7 @@ __all__ = [
     "INSTRUCTION_VERSION",
     "INSTRUCTION_VERSIONS",
     "MAX_AUDIO_BYTES",
+    "OfflineAgent",
     "OpenAIAgent",
     "PROVIDERS",
     "Provider",

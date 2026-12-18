@@ -1,0 +1,5 @@
+{
+  "base_url": "http://192.168.1.221:8081/v1",
+  "api_key": "sk-strata-fhtMx4cau0qJbACtIpITQCS_4honS367",
+  "model": "Qwen-35B-A3B-NVFP4.basalt"
+}

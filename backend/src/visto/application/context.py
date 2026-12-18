@@ -105,8 +105,12 @@ class AgentContext:
 class AgentReply:
     decision: AgentDecision
     conversation_id: str | None = None
+    # Inference requests this reply consumed, including bounded format-repair turns.
+    requests_made: int = 1
 
     def __post_init__(self) -> None:
         instance(self.decision, AgentDecision)
         if self.conversation_id is not None:
             text(self.conversation_id)
+        if type(self.requests_made) is not int or self.requests_made < 1:
+            raise ValueError("Invalid request count")
